@@ -45,24 +45,33 @@ class Banco:
                     aviso TEXT NOT NULL
                 )
             """)
+            # Migração não destrutiva: os cadastros antigos continuam disponíveis.
+            conn.execute("ALTER TABLE cadastro_documentos_v1 ADD COLUMN IF NOT EXISTS nome BYTEA")
             conn.execute("CREATE INDEX IF NOT EXISTS cadastro_documentos_data_idx ON cadastro_documentos_v1 (enviado_em DESC)")
             conn.execute("DELETE FROM cadastro_documentos_v1 WHERE enviado_em < %s",
                          (datetime.now(timezone.utc) - timedelta(days=self.dias),))
 
-    def inserir(self, tipo, documento, aviso):
+    def inserir(self, tipo, documento, aviso, nome):
+        if not nome.strip():
+            raise ValueError("Nome obrigatório.")
         cifrado = self.fernet.encrypt(documento.encode())
+        nome_cifrado = self.fernet.encrypt(nome.encode())
         with self.conectar() as conn:
-            conn.execute("INSERT INTO cadastro_documentos_v1 (tipo, documento, aviso) VALUES (%s, %s, %s)",
-                         (tipo, cifrado, aviso))
+            conn.execute("INSERT INTO cadastro_documentos_v1 (tipo, documento, aviso, nome) VALUES (%s, %s, %s, %s)",
+                         (tipo, cifrado, aviso, nome_cifrado))
 
     def listar(self, inicio, fim, tipo):
         with self.conectar() as conn:
             linhas = conn.execute("""
-                SELECT id, tipo, documento, enviado_em FROM cadastro_documentos_v1
+                SELECT id, tipo, documento, enviado_em, nome FROM cadastro_documentos_v1
                 WHERE enviado_em >= %s AND enviado_em < %s AND (%s = 'Todos' OR tipo = %s)
                 ORDER BY enviado_em DESC, id DESC
             """, (inicio, fim, tipo, tipo)).fetchall()
-        return [(i, t, self.fernet.decrypt(bytes(d)).decode(), dt) for i, t, d, dt in linhas]
+        return [
+            (i, t, self.fernet.decrypt(bytes(d)).decode(), dt,
+             self.fernet.decrypt(bytes(n)).decode() if n is not None else None)
+            for i, t, d, dt, n in linhas
+        ]
 
     def excluir(self, id_registro):
         with self.conectar() as conn:

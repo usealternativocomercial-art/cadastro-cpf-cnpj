@@ -91,11 +91,11 @@ except Exception:
     erro_servico()
     st.stop()
 
-AVISO = (f"{responsavel} armazenará o CPF/CNPJ informado para registro de interesse e consulta interna, "
-         f"com prazo de retenção configurado de {dias} dias. A limpeza dos registros vencidos ocorre no próximo cadastro ou acesso administrativo à base. "
-         f"Para solicitar informações ou exclusão: {contato}. "
-         "Não há consulta a bases externas ou análise de crédito. "
-         "Neste momento, não há continuidade por este canal.")
+AVISO_CURTO = (f"{responsavel} armazena nome/razão social e CPF/CNPJ para registro de interesse e consulta interna. "
+               "Não há análise de crédito nem consulta a bases externas, e não há continuidade por este canal.")
+AVISO_DETALHES = (f"Prazo de retenção: {dias} dias. A limpeza ocorre no próximo cadastro ou acesso administrativo após o vencimento. "
+                  f"Informações ou exclusão: {contato}.")
+AVISO = AVISO_CURTO + " " + AVISO_DETALHES
 
 def mostrar_logo():
     # Identidade visual original, incorporada na página (sem arquivo externo).
@@ -110,13 +110,20 @@ def mostrar_logo():
 def publico():
     mostrar_logo()
     st.title("Cadastro de CPF/CNPJ")
-    st.write("Informe o seu documento para registrar seu interesse.")
+    st.write("Informe seus dados para registrar seu interesse.")
     with st.form("formulario", clear_on_submit=False):
         documento = st.text_input("CPF ou CNPJ", placeholder="Digite seu CPF ou CNPJ", max_chars=32, help="Informe apenas um documento.")
-        st.caption(AVISO)
-        autorizado = st.checkbox("Li o aviso e autorizo o armazenamento do documento informado para a finalidade descrita.")
+        nome = st.text_input("Nome completo / Razão social *", placeholder="Digite seu nome completo ou razão social", max_chars=250)
+        st.caption(AVISO_CURTO)
+        with st.expander("Privacidade e retenção"):
+            st.write(AVISO_DETALHES)
+        autorizado = st.checkbox("Autorizo o armazenamento do meu nome/razão social e CPF/CNPJ para a finalidade informada.")
         enviar = st.form_submit_button("Enviar cadastro", type="primary", use_container_width=True)
     if enviar:
+        nome = " ".join(nome.split())
+        if not nome or not any(c.isalpha() for c in nome):
+            st.warning("Preencha o campo Nome completo / Razão social.")
+            return
         if not autorizado:
             st.warning("É necessário autorizar o armazenamento antes de enviar.")
             return
@@ -127,7 +134,7 @@ def publico():
             return
         try:
             banco.preparar()
-            banco.inserir(tipo, doc, AVISO)
+            banco.inserir(tipo, doc, AVISO, nome)
         except Exception:
             erro_servico()
             return
@@ -174,6 +181,7 @@ def admin():
     fim = b.date_input("Data final", hoje, format="DD/MM/YYYY")
     tipo = st.selectbox("Tipo de documento", ["Todos", "CPF", "CNPJ"])
     busca = st.text_input("Pesquisar CPF/CNPJ", placeholder="Documento completo ou parte dele", max_chars=32)
+    busca_nome = st.text_input("Pesquisar nome / razão social", placeholder="Nome completo ou parte dele", max_chars=250)
     if inicio > fim:
         st.warning("A data inicial não pode ser posterior à final.")
         return
@@ -186,19 +194,28 @@ def admin():
     termo = normalizar(busca)
     if termo:
         linhas = [l for l in linhas if termo in l[2]]
+    termo_nome = busca_nome.strip().casefold()
+    if termo_nome:
+        linhas = [l for l in linhas if termo_nome in (l[4] or "").casefold()]
     st.metric("Cadastros encontrados", len(linhas))
-    registros = [{"ID": i, "TIPO": t, "CPF/CNPJ": formatar(d),
-                 "DATA": dt.astimezone(BR).strftime("%d/%m/%Y"), "HORA": dt.astimezone(BR).strftime("%H:%M:%S")} for i,t,d,dt in linhas]
+    registros = [{"ID": i, "TIPO": t, "CPF/CNPJ": formatar(d), "NOME / RAZÃO SOCIAL": n or "Não informado",
+                 "DATA": dt.astimezone(BR).strftime("%d/%m/%Y"), "HORA": dt.astimezone(BR).strftime("%H:%M:%S")} for i,t,d,dt,n in linhas]
     if not registros:
         st.info("Nenhum cadastro encontrado.")
         return
     st.dataframe(registros, hide_index=True, use_container_width=True)
     buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=["ID", "TIPO", "CPF/CNPJ", "DATA", "HORA"], delimiter=";")
+    writer = csv.DictWriter(buffer, fieldnames=["ID", "TIPO", "CPF/CNPJ", "NOME / RAZÃO SOCIAL", "DATA", "HORA"], delimiter=";")
     writer.writeheader()
-    writer.writerows(registros)
+    # Protege contra fórmulas em nomes inseridos por visitantes no CSV.
+    for registro in registros:
+        linha_csv = dict(registro)
+        nome_csv = linha_csv["NOME / RAZÃO SOCIAL"]
+        if nome_csv.lstrip().startswith(("=", "+", "-", "@")):
+            linha_csv["NOME / RAZÃO SOCIAL"] = "'" + nome_csv
+        writer.writerow(linha_csv)
     st.download_button("Exportar registros em CSV", buffer.getvalue().encode("utf-8-sig"), "cadastros.csv", "text/csv")
-    st.caption("O CSV contém documentos completos. Armazene-o somente em local protegido.")
+    st.caption("O CSV contém nomes e documentos completos. Armazene-o somente em local protegido.")
     with st.expander("Excluir registro"):
         ids = [r["ID"] for r in registros]
         id_alvo = st.selectbox("ID do registro", ids)
