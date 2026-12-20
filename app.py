@@ -10,7 +10,7 @@ import streamlit as st
 from documentos import validar, formatar, normalizar
 from armazenamento import Banco, conferir_senha
 
-st.set_page_config(page_title="Cadastro de documentos", page_icon="📋", layout="centered")
+st.set_page_config(page_title="Grupo Empresta – Cadastro", page_icon="📋", layout="centered")
 BR = ZoneInfo("America/Sao_Paulo")
 MENSAGEM = "Infelizmente, não conseguimos prosseguir com esse CPF/CNPJ."
 
@@ -24,7 +24,54 @@ st.markdown("""
 .block-container {max-width: 760px; padding-top: 3.5rem; padding-bottom: 3rem;}
 [data-testid="stHeader"] {background: transparent;}
 [data-testid="stForm"] {border-radius: 20px; padding: 1.5rem; border: 1px solid #dbe3e8;}
-h1 {letter-spacing: -0.045em;}
+h1 {letter-spacing: -0.035em;}
+.empresta-brand {
+    display:flex; align-items:center; gap:13px; margin:0 0 1.6rem;
+    color:#112c40;
+}
+.empresta-brandmark {
+    width:54px; height:54px; border-radius:15px; background:#123b4a;
+    display:flex; flex-direction:column; justify-content:center; gap:5px;
+    padding:12px; flex-shrink:0; box-shadow:0 6px 16px rgba(18,59,74,.14);
+}
+.empresta-brandmark span {
+    height:5px; border-radius:6px; background:#f7fbfa; display:block;
+}
+.empresta-brandmark span:nth-child(1) {width:100%;}
+.empresta-brandmark span:nth-child(2) {width:72%; background:#66dfba;}
+.empresta-brandmark span:nth-child(3) {width:48%;}
+.empresta-brandname {display:flex; flex-direction:column; line-height:1.02;}
+.empresta-grupo {font-size:14px; font-weight:650; letter-spacing:0.16em; color:#426073; text-transform:uppercase;}
+.empresta-nome {font-size:36px; font-weight:750; letter-spacing:-.055em; color:#123b4a;}
+.empresta-result {
+    background:#ffffff; border:1px solid #dce6eb; border-radius:20px;
+    padding:36px 26px 32px; text-align:center; margin:0 0 12px;
+    box-shadow:0 8px 30px rgba(17,44,64,.07);
+    color:#173949;
+}
+.empresta-result-icon {
+    width:58px; height:58px; display:flex; align-items:center; justify-content:center;
+    margin:0 auto 20px; border-radius:50%; background:#e8f0f4;
+    color:#426779; font-size:28px; font-weight:600; font-family:Arial,sans-serif;
+}
+.empresta-result-message {
+    font-size:clamp(18px, 2.8vw, 22px); font-weight:600;
+    line-height:1.45; max-width:520px; margin:0 auto 14px; color:#173949;
+}
+.empresta-result-detail {
+    font-size:14px; line-height:1.65; color:#4b6572; max-width:470px; margin:0 auto;
+}
+div[data-testid="stFormSubmitButton"] button[kind="primary"] {
+    background:#123b4a; border-color:#123b4a; color:#fff;
+}
+div[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {
+    background:#1c5867; border-color:#1c5867;
+}
+@media (max-width: 480px) {
+    .empresta-nome {font-size:30px;}
+    .empresta-brandmark {width:48px;height:48px;}
+    .empresta-result {padding:28px 17px;}
+}
 div[data-testid="stFormSubmitButton"] button {min-height: 3.15rem; border-radius: 10px; font-weight: 650;}
 </style>
 """, unsafe_allow_html=True)
@@ -50,8 +97,18 @@ AVISO = (f"{responsavel} armazenará o CPF/CNPJ informado para registro de inter
          "Não há consulta a bases externas ou análise de crédito. "
          "Neste momento, não há continuidade por este canal.")
 
+def mostrar_logo():
+    # Identidade visual original, incorporada na página (sem arquivo externo).
+    st.markdown("""
+    <div class="empresta-brand" role="img" aria-label="Grupo Empresta">
+        <div class="empresta-brandmark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="empresta-brandname"><span class="empresta-grupo">Grupo</span><span class="empresta-nome">Empresta</span></div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
 def publico():
-    st.caption(responsavel)
+    mostrar_logo()
     st.title("Cadastro de CPF/CNPJ")
     st.write("Informe o seu documento para registrar seu interesse.")
     with st.form("formulario", clear_on_submit=False):
@@ -156,9 +213,15 @@ def admin():
 if st.query_params.get("admin") == "1":
     admin()
 elif st.session_state.get("cadastro_enviado"):
-    st.caption(responsavel)
-    st.title("Cadastro finalizado")
-    st.warning(MENSAGEM)
+    mostrar_logo()
+    st.title("Análise Concluída")
+    st.markdown(f"""
+    <div class="empresta-result" role="status">
+        <div class="empresta-result-icon" aria-hidden="true">i</div>
+        <p class="empresta-result-message">{MENSAGEM}</p>
+        <p class="empresta-result-detail">A validação do formato do documento foi concluída.</p>
+    </div>
+    """, unsafe_allow_html=True)
     if st.button("Voltar", use_container_width=True):
         st.session_state.pop("cadastro_enviado", None)
         st.rerun()
